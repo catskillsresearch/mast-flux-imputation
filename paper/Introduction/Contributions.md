@@ -9,5 +9,9 @@
 3. A build from public data only: FAIR-MAST download and ingest, quality control, a sealed holdout
    with a disjointness check, training, prediction, scoring and a browser viewer.
 4. Ground-truth-against-prediction results on a sealed archive holdout and on three held-out MAST
-   validation shots, with per-shot scores, curve distances, time series and boundary overlays
-   (Results section), all regenerated from saved prediction and audit files.
+   validation shots, led by physical geometry metrics (LCFS Hausdorff distance, O/X-point offsets,
+   curve distances of $q_{95}$ and $\beta_N$), with the FEC composite $S$ reported secondarily
+   (Results section).
+5. Ablations that quantify what core Thomson scattering and non-causal temporal context contribute
+   to boundary, $\beta_N$ and $\ell_i$ accuracy, relative to actuators and $I_p$ alone and to a
+   causal past-only context (Results section).

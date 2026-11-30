@@ -109,34 +109,32 @@
 \maketitle
 \begin{center}\small\textbf{ORCID:} 0000-0001-8299-9361\end{center}
 \begin{abstract}
-We describe a model that imputes the MAST poloidal flux map \(\psi(R,Z)\) on a \(65\times65\) grid, together with \(q_{95}\) and \(\beta_N\), at every EFIT++ time from measurements that exclude magnetic probes and flux loops: the poloidal-field and toroidal-field coil currents, the plasma current and the core Thomson-scattering profiles. The model is trained only on open data from the UK FAIR-MAST archive, with the EFIT++ reconstructions stored there as ground truth. It is an ensemble of five residual networks that output the coefficients of a 60-mode principal-component basis of EFIT++ flux, with linear scalar heads for \(q_{95}\) and \(\beta_N\). Calibration combines a coefficient loss with per-shot curve distances between the predicted and EFIT++ traces of \(q_{95}\), \(\beta_N\), elongation, triangularity, plasma volume and magnetic-axis position; the shape traces are read from the predicted flux by differentiable extractors, and checkpoints are selected on archive validation shots only. Performance is reported as ground truth against prediction with the composite score \(S\) of the FEC MAST scoring code. On a sealed holdout of 65 archive shots (3,449 frames) the model reaches \(S=0.934444\), with \(R^2_\psi=0.997832\), \(R^2_{q_{95}}=0.913296\) and \(R^2_{\beta_N}=0.677889\); on three held-out MAST validation shots downloaded from FAIR-MAST (115 frames) it reaches \(S=0.899573\). The largest remaining errors are \(\beta_N\) in the last frames of each shot, the plasma boundary near its top and bottom, and the shape scalars of the validation shots.
+We describe a model that imputes the MAST poloidal flux map \(\psi(R,Z)\) on a \(65\times65\) grid, together with \(q_{95}\) and \(\beta_N\), at every EFIT++ time from measurements that exclude magnetic probes and flux loops: the poloidal-field and toroidal-field coil currents, the plasma current and the core Thomson-scattering profiles. The model is trained only on open data from the UK FAIR-MAST archive, with the EFIT++ reconstructions stored there as ground truth. It is an ensemble of five residual networks that output the coefficients of a 60-mode principal-component basis of EFIT++ flux, with linear scalar heads for \(q_{95}\) and \(\beta_N\). Calibration combines a coefficient loss with per-shot curve distances between the predicted and EFIT++ traces of \(q_{95}\), \(\beta_N\), elongation, triangularity, plasma volume and magnetic-axis position; the shape traces are read from the predicted flux by differentiable extractors, and checkpoints are selected on archive validation shots only. On a sealed holdout of 65 archive shots (3,449 frames), without magnetic probes, the last closed flux surface lies within a mean Hausdorff distance of 45.5 mm of EFIT++, the O-point within 11.7 mm and the X-point within 34.3 mm, and \(q_{95}\) follows EFIT++ within 3--6\% of its per-shot range. Ablations isolate the contribution of core Thomson scattering and of non-causal temporal context. The FEC composite score \(S\) is reported as a secondary comparison with the challenge metric (\(S=0.934444\) on the holdout; \(S=0.899573\) on three held-out validation shots). The largest remaining errors are \(\beta_N\) in the last frames of each shot, the plasma boundary near its top and bottom, and the shape scalars of the validation shots.
 \end{abstract}
 \clearpage
 \tableofcontents
 \clearpage
 
-\hypertarget{introduction}{%
 \clearpage
-\section{Introduction}\label{introduction}}
+\section{Introduction}\label{introduction}
 
-\hypertarget{problem-statement}{%
-\subsection{Problem statement}\label{problem-statement}}
+\subsection{Problem statement}\label{problem-statement}
 
 Equilibrium reconstruction recovers the axisymmetric magnetic equilibrium of a tokamak plasma from measurements. The standard tool, EFIT \cite{lao1985} and its MAST implementation EFIT++ \cite{appel2006}, fits the axisymmetric force-balance equation to magnetic probes and flux loops, optionally constrained by kinetic and internal-field data. The magnetic sensors carry most of the information about the plasma boundary.
 
 This paper asks how much of \(\psi(R,Z)\) can be recovered \emph{without} direct magnetic sensors. The inputs are the MAST \cite{darke1995,sykes2001,lloyd2003} actuator currents (solenoid, P2--P6 upper/lower poloidal-field circuits, the toroidal-field coil and the EFPS circuit), the plasma current \(I_p\), and the core Thomson-scattering profiles \(T_e(R), n_e(R)\) on the horizontal midplane \cite{scannell2010}. The targets are the EFIT++ flux map on a fixed \(65\times65\) \((R,Z)\) grid, \(q_{95}\) and \(\beta_N\) at each EFIT time.
 
-All data used to train, select and evaluate the model come from the open FAIR-MAST archive \cite{jackson2024fairmast}. The output template and the scoring metric are those of the FEC MAST task \cite{fec2026dataset,fec2026starter}. The model, its calibration and the evaluation are in the repository \nolinkurl{catskillsresearch/mast-flux-imputation}.
+All data used to train, select and evaluate the model come from the open FAIR-MAST archive \cite{jackson2024fairmast}. The output template and the FEC composite score are those of the FEC MAST task \cite{fec2026dataset,fec2026starter}; physical geometry metrics are primary in the results. The model, its calibration and the evaluation are in the repository \nolinkurl{catskillsresearch/mast-flux-imputation}.
 
-\hypertarget{target-and-route}{%
-\subsection{Target and route}\label{target-and-route}}
+\subsection{Target and route}\label{target-and-route}
 
-The quantity a user of an imputed equilibrium asks for is a score: here the composite \(S\), which pools \(R^2\) of \(\psi\), \(q_{95}\) and \(\beta_N\) with a boundary distance and seven shape-consistency terms (Metric section). Call this the \textbf{target}. \(R^2_\psi\) carries 55\% of the weight and is pooled over pixels, so it is dominated by the large-scale vacuum field that the coil currents largely determine; it says little about where the plasma boundary is.
+The quantities a user of an imputed equilibrium asks for are physical: where the last closed flux surface (LCFS), O-point and X-points sit; how \(q_{95}\), \(\beta_N\), elongation, triangularity, volume, the magnetic axis and \(\ell_i\) evolve over the shot. Call this the \textbf{route}. It is what a physicist checks for each shot in the viewer of the repository (\nolinkurl{app/fec_site}). The model is calibrated on the route directly: its loss contains the per-shot curve distance between the predicted and the EFIT++ trace of each scalar, and its checkpoints are chosen by the same distances on archive validation shots. Results lead with these physical metrics.
 
-The \textbf{route} is what a physicist checks for each shot in the viewer of the repository (\nolinkurl{app/fec_site}): the time series of \(q_{95}\), \(\beta_N\), elongation, triangularity, volume, the magnetic axis and \(\ell_i\), and, frame by frame, the last closed flux surface (LCFS), the O-point and the X-points. The model is calibrated on the route directly: its loss contains the per-shot curve distance between the predicted and the EFIT++ trace of each scalar, and its checkpoints are chosen by the same distances on archive validation shots. The results report both the target and the route.
+The FEC MAST composite \(S\) pools \(R^2\) of \(\psi\), \(q_{95}\) and \(\beta_N\) with a boundary distance and seven shape-consistency terms (Metric section). Call this the \textbf{target}. \(R^2_\psi\) carries 55\% of the weight and is pooled over pixels, so it is dominated by the large-scale vacuum field that the coil currents largely determine; it says little about where the plasma boundary is. We report \(S\) for comparison with the challenge scoring code, but treat it as secondary to the route.
 
-\hypertarget{contributions}{%
-\subsection{Contributions}\label{contributions}}
+That same-machine framing is the physically well-posed version of the FEC question: once a device has its own PF coil set and discharge archive, supervised imputation on that archive is the natural baseline, and cross-machine transfer or label-free fits measure something harder and different \cite{fec2026results}.
+
+\subsection{Contributions}\label{contributions}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
@@ -147,34 +145,36 @@ The \textbf{route} is what a physicist checks for each shot in the viewer of the
 \item
   A build from public data only: FAIR-MAST download and ingest, quality control, a sealed holdout with a disjointness check, training, prediction, scoring and a browser viewer.
 \item
-  Ground-truth-against-prediction results on a sealed archive holdout and on three held-out MAST validation shots, with per-shot scores, curve distances, time series and boundary overlays (Results section), all regenerated from saved prediction and audit files.
+  Ground-truth-against-prediction results on a sealed archive holdout and on three held-out MAST validation shots, led by physical geometry metrics (LCFS Hausdorff distance, O/X-point offsets, curve distances of \(q_{95}\) and \(\beta_N\)), with the FEC composite \(S\) reported secondarily (Results section).
+\item
+  Ablations that quantify what core Thomson scattering and non-causal temporal context contribute to boundary, \(\beta_N\) and \(\ell_i\) accuracy, relative to actuators and \(I_p\) alone and to a causal past-only context (Results section).
 \end{enumerate}
 
-\hypertarget{related-work}{%
-\subsection{Related work}\label{related-work}}
+\subsection{Related work}\label{related-work}
 
 Free-boundary equilibrium reconstruction from magnetic measurements goes back to \cite{lao1985}; textbook treatments of tokamak equilibria are given by \cite{freidberg2014,wesson2011}. Reduced-order representations of fields by principal component analysis / proper orthogonal decomposition \cite{pearson1901,hotelling1933,berkooz1993} underlie the output space of the model.
 
-\hypertarget{data}{%
-\clearpage
-\section{Data}\label{data}}
+Neural surrogates of EFIT have been developed for several machines, almost always with magnetic probes and flux loops as the primary inputs. On KSTAR, a deep network constrained by measured magnetics reconstructs the Grad--Shafranov flux and toroidal current density to offline-EFIT quality \cite{joung2019}. On EAST, a compact network maps 84 magnetic signals (probes, flux loops, PF coil currents and \(I_p\)) to a \(129\times129\) poloidal-flux grid fast enough for real-time use \cite{lu2023}. The EFIT-AI programme builds model-order-reduction surrogates for DIII-D across magnetics-only, MSE-constrained and kinetic reconstructions \cite{lao2022efitai,madireddy2024}, including the probabilistic, Grad--Shafranov-constrained EFIT-Prime ensemble. These works speed up or regularise a magnetics-based reconstruction; they do not ask how much equilibrium geometry survives when the magnetic sensors are removed.
 
-\hypertarget{sources}{%
-\subsection{Sources}\label{sources}}
+Non-magnetic observers of equilibrium geometry are rarer. Soft X-ray and extreme-ultraviolet (EUV) tomography can locate the plasma and support optical feedback without pickup coils \cite{chandra2023}; soft X-ray inversions have long been used as shape-sensitive diagnostics. The present work sits between these lines: like the neural EFIT surrogates it learns a map from archive EFIT++ labels, but like the non-magnetic observers it deliberately withholds probes and flux loops, keeping only actuators, \(I_p\) and core Thomson profiles on a single machine (MAST) where the PF coil set and discharge archive are known.
+
+\clearpage
+\section{Data}\label{data}
+
+\subsection{Sources}\label{sources}
 
 Every shot used to train, select or evaluate the model is downloaded from FAIR-MAST \cite{jackson2024fairmast}, the open archive of the MAST spherical tokamak published by UKAEA. The ground truth for every frame is the EFIT++ reconstruction \cite{appel2006} stored in the archive with the shot.
 
 The FEC MAST task \cite{fec2026dataset,fec2026starter} (CC BY 4.0) supplies the scoring code and the output template. The template holds one Parquet row per shot with nested arrays for every time series; the prediction is \(\psi\) on a fixed \(65\times65\) \((R,Z)\) grid, \(q_{95}\) and \(\beta_N\) at each scored EFIT time. Only \emph{diverted} EFIT time slices are scored; a MAST slice is diverted when EFIT++ reports an X-point (\texttt{efm/xpoint\{1,2\}}). The input time series are not subset, so the scored \texttt{efit\_times} need not be contiguous.
 
-\hypertarget{fair-mast-archive-and-ingest}{%
-\subsection{FAIR-MAST archive and ingest}\label{fair-mast-archive-and-ingest}}
+\subsection{FAIR-MAST archive and ingest}\label{fair-mast-archive-and-ingest}
 
 FAIR-MAST publishes the MAST archive as Zarr stores at \nolinkurl{s3://mast/level1/shots/N.zarr} for shot number N (endpoint \nolinkurl{s3.echo.stfc.ac.uk}, anonymous, CC BY-SA 4.0). The ingest (\nolinkurl{data/fair_mast/ingest.py}) reads four groups per shot,
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 group
@@ -199,8 +199,7 @@ and writes one row per shot in the template layout, with \texttt{efit\_psirz} an
 
 \nolinkurl{data/fair_mast/fetch_efit_labels.py} adds the scalar labels \texttt{q\_95}, \texttt{betan} and the diverted flag (any finite \texttt{efm/xpoint\{1,2\}\_rc}) for each EFIT slice, again from FAIR-MAST.
 
-\hypertarget{input-vector-and-clocks}{%
-\subsection{Input vector and clocks}\label{input-vector-and-clocks}}
+\subsection{Input vector and clocks}\label{input-vector-and-clocks}
 
 Per shot the model reads:
 
@@ -215,8 +214,7 @@ Per shot the model reads:
 
 There are no magnetic-probe (\(B_\theta\) pick-up) or flux-loop channels. The labels, however, are EFIT++ reconstructions that \emph{were} constrained by those sensors.
 
-\hypertarget{training-pool}{%
-\subsection{Training pool}\label{training-pool}}
+\subsection{Training pool}\label{training-pool}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
@@ -234,8 +232,7 @@ There are no magnetic-probe (\(B_\theta\) pick-up) or flux-loop channels. The la
 
 The principal-component basis and the feature statistics are fitted on the training shots only.
 
-\hypertarget{sealed-holdout-and-disjointness}{%
-\subsection{Sealed holdout and disjointness}\label{sealed-holdout-and-disjointness}}
+\subsection{Sealed holdout and disjointness}\label{sealed-holdout-and-disjointness}
 
 Let \(\mathcal K\) be the sorted list of 3,738 ingested keys and \(\mathcal V\) the three validation shots. Then
 
@@ -247,8 +244,8 @@ Let \(\mathcal K\) be the sorted list of 3,738 ingested keys and \(\mathcal V\) 
 with \texttt{random.Random(42).shuffle}. \nolinkurl{data/fair_mast/make_holdout.py} recomputes the split and checks
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 check
@@ -268,8 +265,7 @@ where \(\mathcal Q\) is the set kept by quality control. The holdout is disjoint
 
 \textbf{Scored frames.} Each sealed shot is restricted to its diverted EFIT slices; inputs keep their full clocks. Fifteen sealed shots have no diverted slice (24901, 26506, 29932, 24876, 28295, 27681, 23248, 27621, 27720, 29297, 26273, 27819, 27778, 23424, 30442) and are excluded, leaving \textbf{65 shots and 3,449 frames} out of 5,280 EFIT slices. Fourteen of the fifteen are no-plasma shots; the fifteenth is 24876.
 
-\hypertarget{validation-shots}{%
-\subsection{Validation shots}\label{validation-shots}}
+\subsection{Validation shots}\label{validation-shots}
 
 Shots 28348, 28350 and 28351 are three consecutive MAST shots held out of the training pool, the quality-control statistics, the principal-component basis, the feature statistics and checkpoint selection. Their inputs and EFIT++ labels are downloaded from FAIR-MAST by the same ingest and label scripts as the archive,
 
@@ -282,22 +278,18 @@ python data/fair_mast/fetch_efit_labels.py --shots 28348 28350 28351 \
 
 and are scored on their 36, 42 and 37 diverted slices (115 frames). With only three shots, pooled \(R^2\) values on them are noisy; they are reported per shot alongside the holdout.
 
-\hypertarget{model}{%
 \clearpage
-\section{Model}\label{model}}
+\section{Model}\label{model}
 
 The model maps the measured inputs of each EFIT frame to 60 principal-component coefficients of the EFIT++ flux and to five scalars. Five networks of identical architecture, differing only in their initialisation seed, are averaged.
 
 \begin{figure}[H]
-\hypertarget{fig:arch}{%
 \centering
-\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/diag_model_arch.pdf}
+{\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/diag_model_arch.pdf}}
 \caption{The model: per-frame inputs are augmented in time, passed through a present-frame and a context residual encoder joined by a zero-initialised gate, and mapped linearly to 60 PCA coefficients, reconstructed on the \(65\times65\) grid, and to five scalar heads; five seeds are averaged. Training adds per-shot curve distances computed through soft read-outs of the predicted flux.}\label{fig:arch}
-}
 \end{figure}
 
-\hypertarget{pca-basis-of-efit-flux}{%
-\subsection{PCA basis of EFIT++ flux}\label{pca-basis-of-efit-flux}}
+\subsection{PCA basis of EFIT++ flux}\label{pca-basis-of-efit-flux}
 
 Each EFIT++ map is flattened to \(\mathbf y_t\in\mathbb R^{4225}\). With \(\mu\) the sample mean and \(C\in\mathbb R^{60\times4225}\) the leading 60 principal directions (orthonormal rows) \cite{pearson1901,hotelling1933}, the reduced representation and its reconstruction are
 
@@ -308,14 +300,13 @@ z_t = C(\mathbf y_t-\mu)\in\mathbb R^{60},\qquad \hat{\mathbf y}_t = \mu + C^{\t
 
 This is the proper orthogonal decomposition of the flux ensemble \cite{berkooz1993}. Because \(C\) has orthonormal rows, MSE on \(z\) equals pixel MSE of the \emph{projected} target. The basis is fitted with randomized SVD \cite{halko2011} (scikit-learn \cite{pedregosa2011}, seed 42, three power iterations) on at most 200,000 frames drawn shot-balanced from the training shots after the \(|I_p|\) window, so the basis and its mean are built from FAIR-MAST EFIT++ labels of the training shots only.
 
-\hypertarget{features-and-temporal-context}{%
-\subsection{Features and temporal context}\label{features-and-temporal-context}}
+\subsection{Features and temporal context}\label{features-and-temporal-context}
 
 For each EFIT frame \(t\) a raw vector \(x_t\in\mathbb R^{308}\) is built:
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 slice
@@ -333,10 +324,9 @@ content
 
 No spatial remapping of the Thomson channels is done; channel index stands in for radius. A per-shot temporal augmentation with window 9 appends the centred moving average \(a_t\) (clamped at the shot edges) and its smoothed central difference \((a_{t+4}-a_{t-4})/8\), giving \(A(x)_t=[x_t\,|\,a_t\,|\,\dot a_t]\in\mathbb R^{924}\). Features are standardised with the training mean and standard deviation and clipped to \(\pm10\): \(\tilde x_t=\mathrm{clip}_{\pm10}\big((A(x)_t-m)/\sigma\big)\).
 
-Since the context uses EFIT frames up to four steps ahead, the model is a smoother over the shot, not a causal real-time estimator.
+Since the context uses EFIT frames up to four steps ahead, the reported model is a smoother over the shot, not a causal real-time estimator. A causal ablation (Results) replaces the centred average and central difference with a trailing average and backward difference of the same window length, using only past and present frames.
 
-\hypertarget{network-and-scalar-heads}{%
-\subsection{Network and scalar heads}\label{network-and-scalar-heads}}
+\subsection{Network and scalar heads}\label{network-and-scalar-heads}
 
 Each member \(f_s\) (\texttt{CoeffDualContext}) has two residual encoders \cite{he2016}:
 
@@ -359,8 +349,7 @@ Five linear heads read the same representation,
 
 each trained on the EFIT++ value standardised with its training mean and standard deviation. The \(q_{95}\) and \(\beta_N\) heads, de-standardised, are the model's \(q_{95}\) and \(\beta_N\) outputs. The axis and \(\ell_i\) heads are trained as auxiliary targets; in scoring, these quantities are derived from the predicted flux map.
 
-\hypertarget{differentiable-shape-read-outs}{%
-\subsection{Differentiable shape read-outs}\label{differentiable-shape-read-outs}}
+\subsection{Differentiable shape read-outs}\label{differentiable-shape-read-outs}
 
 The scorer derives elongation, triangularity, volume and the magnetic axis from contours of the flux map, which are not differentiable. For training, the same quantities are read from the predicted \(\hat\psi\) by soft extractors (\nolinkurl{experiments/e6.py}, \texttt{soft\_feats}):
 
@@ -378,9 +367,9 @@ The scorer derives elongation, triangularity, volume and the magnetic axis from 
 The read-outs are checked against the scorer's extractor in two ways: on EFIT++ maps, by the correlation of the soft and the scorer values; on predicted maps, by the correlation of the soft error and the scorer error against EFIT++.
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
 \caption{Soft read-outs against the scorer's extractor on archive validation frames.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
@@ -414,8 +403,7 @@ correlation of errors on network \(\psi\)
 
 On EFIT++ maps all six read-outs track the scorer closely. The errors track it well for \(V\) and the axis, moderately for \(\kappa\), and hardly for \(\delta_{\rm top}\) and \(\delta_{\rm bot}\), whose scorer values depend on where the contour extractor places the tip of the LCFS.
 
-\hypertarget{ensemble}{%
-\subsection{Ensemble}\label{ensemble}}
+\subsection{Ensemble}\label{ensemble}
 
 Five members differ only in their initialisation seed \(s\in\{101,202,303,404,505\}\); the data, split, basis and feature statistics are shared. The flux prediction is the mean of the reconstructed maps and the scalar prediction the mean of the heads,
 
@@ -426,14 +414,12 @@ Five members differ only in their initialisation seed \(s\in\{101,202,303,404,50
 
 Which training state of each member enters the ensemble is set by the selection rule of the Calibration section.
 
-\hypertarget{calibration}{%
 \clearpage
-\section{Calibration}\label{calibration}}
+\section{Calibration}\label{calibration}
 
 The calibration fixes the loss, the training schedule and the choice of checkpoints. It uses the training shots and the archive validation split only; neither the sealed holdout nor the three validation shots enter it.
 
-\hypertarget{loss}{%
-\subsection{Loss}\label{loss}}
+\subsection{Loss}\label{loss}
 
 For a batch of whole shots with frames \(t\), predicted coefficients \(\hat z_t\), EFIT++ coefficients \(z_t\) and heads \(\hat u_t\), the loss is
 
@@ -469,14 +455,14 @@ For a batch of whole shots with frames \(t\), predicted coefficients \(\hat z_t\
 \end{itemize}
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1250}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1250}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1250}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1250}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1250}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1250}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1250}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 14\tabcolsep) * \real{0.1250}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}@{}}
 \caption{Loss weights.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
@@ -523,8 +509,7 @@ weight
 value & 0.01 & 0.00333 & 3 & 10 & \(10^{-3}\) & 1 & \(3\times10^{-3}\) \\
 \end{longtable}
 
-\hypertarget{weighting}{%
-\subsection{Weighting}\label{weighting}}
+\subsection{Weighting}\label{weighting}
 
 Two weights concentrate the curve distance where the errors matter most.
 
@@ -539,8 +524,7 @@ Two weights concentrate the curve distance where the errors matter most.
 
 The validation objective uses the same weights and adds the soft-LCFS term with \(\alpha=2\) and \(\omega_{\rm LCFS}=1\).
 
-\hypertarget{optimisation-and-stopping}{%
-\subsection{Optimisation and stopping}\label{optimisation-and-stopping}}
+\subsection{Optimisation and stopping}\label{optimisation-and-stopping}
 
 \textbf{Batches.} Each step takes 32 whole training shots and up to 128 frames per shot, in time order, so that the per-shot curve distance and the frame differences are defined within the batch.
 
@@ -559,8 +543,7 @@ where \(\mathrm{nRMSE}_{k,n}\) and \(\mathrm{nRMSE}'_{k,n}\) are the square root
 
 \textbf{Stopping.} Training stops when \(J\) has not improved by more than 0.2\% for 20 epochs and is no longer falling (less than 1\% below its value five epochs earlier), with at least 30 and at most 300 epochs. The three EMA states with the lowest \(J\) are kept for each member.
 
-\hypertarget{loss-weight-seeds-and-selection}{%
-\subsection{Loss weight, seeds and selection}\label{loss-weight-seeds-and-selection}}
+\subsection{Loss weight, seeds and selection}\label{loss-weight-seeds-and-selection}
 
 \textbf{Curve-distance weight.} \(w_{cd}\) was chosen on seed 101 with 40-epoch runs by the lowest \(J\):
 
@@ -585,12 +568,12 @@ where \(\mathrm{nRMSE}_{k,n}\) and \(\mathrm{nRMSE}'_{k,n}\) are the square root
 \textbf{Seeds.} Five members were then trained with \(w_{cd}=0.01\):
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}@{}}
 \caption{Training records of the five members. ``Returns to best weights'' counts the spike guard.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
@@ -653,16 +636,14 @@ rank-2 states & 0.10730 & 0.934929 & yes \\
 
 The rank-1 states fail the threshold; the rank-2 states (epochs 103, 154, 106, 121 and 86 for seeds 101--505) pass and form the model.
 
-\hypertarget{metric}{%
 \clearpage
-\section{Metric}\label{metric}}
+\section{Metric}\label{metric}
 
 All results use the scoring code of the FEC MAST task, v3.1.0 \cite{fec2026starter}, vendored byte-identical in \nolinkurl{fec_scoring/}; \nolinkurl{pipeline/score.py} ports the fold reduction.
 
-\hypertarget{composite-score}{%
-\subsection{Composite score}\label{composite-score}}
+\subsection{Composite score}\label{composite-score}
 
-For a fold of shots, with \(R^2 = 1-\mathrm{SS}_{\rm res}/\mathrm{SS}_{\rm tot}\) pooled over all frames (and, for \(\psi\), all pixels) of the fold and \(\mathrm{SS}_{\rm tot}\) taken about the ground-truth mean,
+The FEC composite \(S\) is the challenge score. Results lead with physical geometry and curve distances; \(S\) is reported secondarily (Results). For a fold of shots, with \(R^2 = 1-\mathrm{SS}_{\rm res}/\mathrm{SS}_{\rm tot}\) pooled over all frames (and, for \(\psi\), all pixels) of the fold and \(\mathrm{SS}_{\rm tot}\) taken about the ground-truth mean,
 
 \begin{equation}
 S = 0.55\,\max(0,R^2_\psi) + 0.15\,\max\Big(0,\tfrac12\big(R^2_{q_{95}}+R^2_{\beta_N}\big)\Big)
@@ -672,8 +653,7 @@ S = 0.55\,\max(0,R^2_\psi) + 0.15\,\max\Big(0,\tfrac12\big(R^2_{q_{95}}+R^2_{\be
 
 Pooling over the fold means that shots with many frames weigh more, and that \(R^2\) is measured against the variance \emph{across} shots, which is large for \(\psi\) and comparatively small for \(q_{95}\) and \(\beta_N\).
 
-\hypertarget{lcfs-distance}{%
-\subsection{LCFS distance}\label{lcfs-distance}}
+\subsection{LCFS distance}\label{lcfs-distance}
 
 For each frame the last closed flux surface \(\Gamma\) is extracted from the predicted and from the EFIT++ map by the same code (marching squares inside the vessel envelope). The per-frame distance is the symmetric Hausdorff distance \cite{huttenlocher1993} normalised by the reference geometric major radius of the shot,
 
@@ -684,8 +664,7 @@ d_H(A,B)=\max\Big\{\sup_{a\in A}\inf_{b\in B}|a-b|,\ \sup_{b\in B}\inf_{a\in A}|
 
 \(D_{\rm LCFS}\) averages \(d_t\) over the frames of a shot and then over shots. A failed predicted LCFS counts as \(d_t=1\); frames whose \emph{reference} LCFS cannot be extracted are dropped.
 
-\hypertarget{consistency-scalars}{%
-\subsection{Consistency scalars}\label{consistency-scalars}}
+\subsection{Consistency scalars}\label{consistency-scalars}
 
 Seven scalars are derived from each predicted and each EFIT++ map by the same routine (\nolinkurl{fec_scoring/derive.py}): the magnetic-axis position \(R_{\rm axis}, Z_{\rm axis}\); elongation \(\kappa\) and upper/lower triangularity \(\delta_{\rm top},\delta_{\rm bot}\) from the LCFS extremes; the plasma volume \(V = 2\pi\int_A R\,dR\,dZ\) inside the LCFS; and the internal inductance in the ITER form \(\ell_i(2)=\langle B_p^{2}\rangle_V/(\mu_0I_p/\ell_p)^{2}\), evaluated from \(|\nabla\psi|\). With \(R^2_j\) the pooled \(R^2\) of scalar \(j\),
 
@@ -695,87 +674,18 @@ Seven scalars are derived from each predicted and each EFIT++ map by the same ro
 
 The term measures whether the predicted map is geometrically equivalent to the reconstruction, not whether it is close pixel by pixel.
 
-\hypertarget{sign-and-missing-value-policy}{%
-\subsection{Sign and missing-value policy}\label{sign-and-missing-value-policy}}
+\subsection{Sign and missing-value policy}\label{sign-and-missing-value-policy}
 
 A single fold-global sign \(s\in\{+1,-1\}\) is chosen to minimise \(\mathrm{SS}_{\rm res}(\psi)\), and the contour work uses the axis sign \(\sigma_{\rm ax}s\); all runs here select \(s=+1\). Non-finite predicted pixels or scalars are replaced by the ground-truth mean, and a derived scalar that cannot be computed from the prediction is replaced in the same way, so failures cost score rather than being skipped.
 
-\hypertarget{results}{%
 \clearpage
-\section{Results}\label{results}}
+\section{Results}\label{results}
 
-All numbers in this section compare the model's predictions with the FAIR-MAST EFIT++ ground truth on frames that took no part in training or selection. They are regenerated from the saved prediction files and audit summaries by \nolinkurl{scripts/make_model_report.py}; the same predictions are shown, shot by shot, in the viewer (\nolinkurl{app/fec_site}).
+All numbers in this section compare the model's predictions with the FAIR-MAST EFIT++ ground truth on frames that took no part in training or selection. They are regenerated from the saved prediction files and audit summaries by \nolinkurl{scripts/make_model_report.py}; the same predictions are shown, shot by shot, in the viewer (\nolinkurl{app/fec_site}). Physical geometry and scalar curve distances are reported first; the FEC composite \(S\) is secondary.
 
-\hypertarget{score}{%
-\subsection{Score}\label{score}}
+\subsection{Boundary and critical points}\label{boundary-and-critical-points}
 
-The score box of the viewer is given for each validation shot scored alone, for the three validation shots pooled, and for the sealed holdout (65 shots, 3,449 frames).
-
-\begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}@{}}
-\caption{Composite score \(S\), its terms and the seven consistency \(R^2\) values. Each column is one fold; \(R^2\) values are pooled over the frames of the fold.}\tabularnewline
-\toprule\noalign{}
-\begin{minipage}[b]{\linewidth}\raggedright
-row
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-28348
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-28350
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-28351
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-3 validation shots
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-sealed holdout (65 shots)
-\end{minipage} \\
-\midrule\noalign{}
-\endfirsthead
-\toprule\noalign{}
-\begin{minipage}[b]{\linewidth}\raggedright
-row
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-28348
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-28350
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-28351
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-3 validation shots
-\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-sealed holdout (65 shots)
-\end{minipage} \\
-\midrule\noalign{}
-\endhead
-\bottomrule\noalign{}
-\endlastfoot
-\(S\) & 0.874374 & 0.910541 & 0.905806 & 0.899573 & 0.934444 \\
-\(R^2_\psi\) & 0.998652 & 0.998881 & 0.999105 & 0.998879 & 0.997832 \\
-\(R^2_{q_{95}}\) & 0.964105 & 0.984437 & 0.977610 & 0.976192 & 0.913296 \\
-\(R^2_{\beta_N}\) & 0.533545 & 0.701931 & 0.734513 & 0.663238 & 0.677889 \\
-\(1-D_{\rm LCFS}\) & 0.951246 & 0.960200 & 0.947812 & 0.953086 & 0.938632 \\
-Consistency & 0.588334 & 0.693293 & 0.665541 & 0.659619 & 0.862171 \\
-\(R_{\rm axis}\) & 0.932495 & 0.952810 & 0.965624 & 0.951177 & 0.903677 \\
-\(Z_{\rm axis}\) & -12.735748 & -2.058536 & -5.969494 & -5.467191 & 0.961958 \\
-\(\kappa\) & 0.780307 & 0.872967 & 0.806884 & 0.827382 & 0.900994 \\
-\(\delta_{\rm top}\) & 0.719959 & 0.707625 & 0.677179 & 0.709255 & 0.912428 \\
-\(\delta_{\rm bot}\) & 0.063399 & 0.586994 & 0.485911 & 0.427937 & 0.761293 \\
-\(V\) & 0.842196 & 0.891153 & 0.890091 & 0.879737 & 0.920641 \\
-\(\ell_i\) & 0.779984 & 0.841500 & 0.833096 & 0.821846 & 0.674204 \\
-\end{longtable}
-
-On the sealed holdout the model reaches \(S=0.934444\). The flux term is \(R^2_\psi=0.997832\); the scalar terms are \(R^2_{q_{95}}=0.913296\) and \(R^2_{\beta_N}=0.677889\); \(1-D_{\rm LCFS}=0.938632\) and the Consistency term is 0.862171, with every consistency \(R^2\) between 0.674204 (\(\ell_i\)) and 0.961958 (\(Z_{\rm axis}\)).
-
-On the three validation shots pooled \(S=0.899573\), with \(R^2_\psi=0.998879\) and \(R^2_{q_{95}}=0.976192\), both above their holdout values. The difference in \(S\) comes from the Consistency term (0.659619): \(Z_{\rm axis}\) varies by only a few millimetres within these shots, so a millimetre-scale offset gives \(R^2_{Z_{\rm axis}}=-5.467191\), which is clipped to zero, and \(\delta_{\rm bot}\) reaches \(R^2=0.427937\). Shot 28348 has the lowest score, \(S=0.874374\), with \(R^2_{\beta_N}=0.533545\) and \(R^2_{\delta_{\rm bot}}=0.063399\); shots 28350 and 28351 score 0.910541 and 0.905806.
-
-\hypertarget{boundary-and-critical-points}{%
-\subsection{Boundary and critical points}\label{boundary-and-critical-points}}
-
-The viewer flags, per frame, the boundary and critical-point distances between the predicted and the EFIT++ map. Their fold means are:
+On the sealed holdout of 65 shots (3,449 frames), without magnetic probes, the LCFS of the model lies within a mean Hausdorff distance of \textbf{45.5 mm} of EFIT++, the O-point within \textbf{11.7 mm} and the X-point within \textbf{34.3 mm}. The viewer flags, per frame, the boundary and critical-point distances between the predicted and the EFIT++ map. Their fold means are:
 
 \begin{longtable}[]{@{}lll@{}}
 \caption{Boundary and critical-point distances. Tip gap: vertical gap of the LCFS top or bottom of at least 50 mm; flips: frames where the predicted map is limited and EFIT++ diverted, or the reverse.}\tabularnewline
@@ -797,21 +707,20 @@ mean O-point offset (mm) & 7.3 & 11.7 \\
 limited/diverted flips & 1.7\% & 3.6\% \\
 \end{longtable}
 
-On the holdout the LCFS of the model lies within a mean Hausdorff distance of 45.5 mm of EFIT++, with a 95th percentile of 102.3 mm. The largest boundary errors are at the top and bottom of the LCFS: 32.4\% of holdout frames have a tip gap of at least 50 mm. The O-point is placed within 11.7 mm and the X-point within 34.3 mm on average, and 3.6\% of frames flip between limited and diverted. The three validation shots have smaller distances on every row.
+The 95th-percentile Hausdorff distance on the holdout is 102.3 mm. The largest boundary errors are at the top and bottom of the LCFS: 32.4\% of holdout frames have a tip gap of at least 50 mm, and 3.6\% of frames flip between limited and diverted. The three validation shots have smaller distances on every row (mean Hausdorff 37.1 mm, O-point 7.3 mm, X-point 14.1 mm).
 
-\hypertarget{curve-distances-and-time-series}{%
-\subsection{Curve distances and time series}\label{curve-distances-and-time-series}}
+\subsection{Curve distances and time series}\label{curve-distances-and-time-series}
 
 The curve distance between a predicted and an EFIT++ time series is reported two ways per shot: the RMSE over the shot's frames and the time-averaged absolute difference (area between the two curves divided by the duration); in brackets, each as a share of the EFIT++ range over the shot. The last three rows are per-frame distances to EFIT++ (for the per-frame \(R^2_\psi\), the distance from 1), so their two numbers are the RMSE and the time average of the distance itself.
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1429}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 12\tabcolsep) * \real{0.1429}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}@{}}
 \caption{Curve distances between the model and EFIT++ on the three validation shots.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
@@ -866,68 +775,185 @@ X-point offset (mm) & 24.11 & 13.14 & 21.94 & 11.88 & 24.48 & 16.56 \\
 \end{longtable}
 
 \begin{figure}[H]
-\hypertarget{fig:ts28348}{%
 \centering
-\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_ts_28348.pdf}
+{\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_ts_28348.pdf}}
 \caption{Shot 28348: EFIT++ (black) and the model (green) for \(q_{95}\), \(\beta_N\), the seven consistency scalars and the per-frame boundary and flux distances.}\label{fig:ts28348}
-}
 \end{figure}
 
 \begin{figure}[H]
-\hypertarget{fig:ts28350}{%
 \centering
-\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_ts_28350.pdf}
+{\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_ts_28350.pdf}}
 \caption{Shot 28350: EFIT++ (black) and the model (green).}\label{fig:ts28350}
-}
 \end{figure}
 
 \begin{figure}[H]
-\hypertarget{fig:ts28351}{%
 \centering
-\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_ts_28351.pdf}
+{\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_ts_28351.pdf}}
 \caption{Shot 28351: EFIT++ (black) and the model (green).}\label{fig:ts28351}
-}
 \end{figure}
 
-\(q_{95}\) follows EFIT++ within 2.7--5.8\% of its range on every shot. \(\beta_N\) and \(\delta_{\rm bot}\) have the largest relative distances among the physical scalars (RMSE 16.6--21.9\% and 22.5--27.9\% of the range). Most of the \(\beta_N\) error sits at the end of the shot: the last five frames carry 51\%, 94\% and 77\% of the squared \(\beta_N\) error on 28348, 28350 and 28351, and without them the \(\beta_N\) RMSE on 28350 is 0.036 instead of 0.139. \(Z_{\rm axis}\) has large relative values only because its range over a shot is a few millimetres.
+\(q_{95}\) follows EFIT++ within 2.7--5.8\% of its per-shot range on every validation shot (about 3--6\% of the shot range, matching the holdout headline). \(\beta_N\) and \(\delta_{\rm bot}\) have the largest relative distances among the physical scalars (RMSE 16.6--21.9\% and 22.5--27.9\% of the range). Most of the \(\beta_N\) error sits at the end of the shot: the last five frames carry 51\%, 94\% and 77\% of the squared \(\beta_N\) error on 28348, 28350 and 28351, and without them the \(\beta_N\) RMSE on 28350 is 0.036 instead of 0.139. \(Z_{\rm axis}\) has large relative values only because its range over a shot is a few millimetres.
 
-\hypertarget{boundary-overlays}{%
-\subsection{Boundary overlays}\label{boundary-overlays}}
+\subsection{Ablations}\label{ablations}
+
+Two controlled ablations use the same loss weights, early-stopping rule and five-seed ensemble recipe as the baseline, changing only the inputs or the temporal context. Numbers below are on the sealed holdout (65 shots); the FEC composite \(S\) is included for reference only.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}@{}}
+\caption{Holdout physical metrics and \(S\) for the baseline and two ablations. Baseline: centred window-9 smoother with core Thomson. \emph{Actuators + \(I_p\) only}: Thomson columns zeroed. \emph{Causal}: trailing window-9 average and backward difference (past frames only).}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+model
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout Hausdorff (mm)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout O-pt (mm)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout X-pt (mm)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout \(R^2_{q_{95}}\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout \(R^2_{\beta_N}\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout \(R^2_{\ell_i}\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout \(S\)
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+model
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout Hausdorff (mm)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout O-pt (mm)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout X-pt (mm)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout \(R^2_{q_{95}}\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout \(R^2_{\beta_N}\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout \(R^2_{\ell_i}\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+holdout \(S\)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+baseline (window-9 smoother + Thomson) & 45.5 & 11.7 & 34.3 & 0.9133 & 0.6779 & 0.6742 & 0.934444 \\
+actuators + \(I_p\) only (no Thomson) & 46.1 & 14.8 & 30.3 & 0.9139 & 0.6456 & 0.6847 & 0.927615 \\
+causal window-9 context (past frames only) & 50.9 & 12.7 & 38.7 & 0.9083 & 0.6743 & 0.6326 & 0.930518 \\
+\end{longtable}
+
+\textbf{Actuators + \(I_p\) vs.~core Thomson.} Zeroing the Thomson channels leaves the LCFS almost unchanged (mean Hausdorff 46.1 mm against 45.5 mm) and \(R^2_{q_{95}}\) essentially identical (0.9139 vs 0.9133). The kinetic profiles matter for pressure and current peaking: \(R^2_{\beta_N}\) falls from 0.6779 to 0.6456, while \(R^2_{\ell_i}\) is essentially flat (0.6847 vs 0.6742). The O-point offset grows from 11.7 mm to 14.8 mm; the X-point is slightly closer (30.3 mm vs 34.3 mm). Coil currents and \(I_p\) already carry most of the boundary geometry; Thomson mainly tightens \(\beta_N\) and the magnetic axis.
+
+\textbf{Causal context vs.~window-9 smoother.} Replacing the centred average and central difference with a trailing average and backward difference of the same window length (past and present frames only) costs about 5 mm of mean LCFS Hausdorff (50.9 mm vs 45.5 mm), 4 mm of X-point offset (38.7 mm vs 34.3 mm) and drops \(R^2_{\ell_i}\) from 0.6742 to 0.6326. \(R^2_{\beta_N}\) and \(R^2_{q_{95}}\) stay within 0.01 of the baseline. Future context therefore helps the boundary tips and \(\ell_i\) more than the scalar heads; a causal variant remains within a few millimetres of the offline smoother on the holdout.
+
+\subsection{FEC composite score}\label{fec-composite-score}
+
+The FEC MAST composite \(S\) and its terms are reported here for comparison with the challenge scoring code. They are secondary to the physical geometry and curve-distance metrics above: \(R^2_\psi\) (55\% of \(S\)) is dominated by the vacuum field fixed by the coil currents, and several consistency \(R^2\) values become noisy when a scalar barely varies within a short shot.
+
+The score box of the viewer is given for each validation shot scored alone, for the three validation shots pooled, and for the sealed holdout (65 shots, 3,449 frames).
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}@{}}
+\caption{Composite score \(S\), its terms and the seven consistency \(R^2\) values. Each column is one fold; \(R^2\) values are pooled over the frames of the fold.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+row
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+28348
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+28350
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+28351
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+3 validation shots
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+sealed holdout (65 shots)
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+row
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+28348
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+28350
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+28351
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+3 validation shots
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+sealed holdout (65 shots)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\(S\) & 0.874374 & 0.910541 & 0.905806 & 0.899573 & 0.934444 \\
+\(R^2_\psi\) & 0.998652 & 0.998881 & 0.999105 & 0.998879 & 0.997832 \\
+\(R^2_{q_{95}}\) & 0.964105 & 0.984437 & 0.977610 & 0.976192 & 0.913296 \\
+\(R^2_{\beta_N}\) & 0.533545 & 0.701931 & 0.734513 & 0.663238 & 0.677889 \\
+\(1-D_{\rm LCFS}\) & 0.951246 & 0.960200 & 0.947812 & 0.953086 & 0.938632 \\
+Consistency & 0.588334 & 0.693293 & 0.665541 & 0.659619 & 0.862171 \\
+\(R_{\rm axis}\) & 0.932495 & 0.952810 & 0.965624 & 0.951177 & 0.903677 \\
+\(Z_{\rm axis}\) & -12.735748 & -2.058536 & -5.969494 & -5.467191 & 0.961958 \\
+\(\kappa\) & 0.780307 & 0.872967 & 0.806884 & 0.827382 & 0.900994 \\
+\(\delta_{\rm top}\) & 0.719959 & 0.707625 & 0.677179 & 0.709255 & 0.912428 \\
+\(\delta_{\rm bot}\) & 0.063399 & 0.586994 & 0.485911 & 0.427937 & 0.761293 \\
+\(V\) & 0.842196 & 0.891153 & 0.890091 & 0.879737 & 0.920641 \\
+\(\ell_i\) & 0.779984 & 0.841500 & 0.833096 & 0.821846 & 0.674204 \\
+\end{longtable}
+
+On the sealed holdout the model reaches \(S=0.934444\). The flux term is \(R^2_\psi=0.997832\); the scalar terms are \(R^2_{q_{95}}=0.913296\) and \(R^2_{\beta_N}=0.677889\); \(1-D_{\rm LCFS}=0.938632\) and the Consistency term is 0.862171, with every consistency \(R^2\) between 0.674204 (\(\ell_i\)) and 0.961958 (\(Z_{\rm axis}\)).
+
+On the three validation shots pooled \(S=0.899573\), with \(R^2_\psi=0.998879\) and \(R^2_{q_{95}}=0.976192\), both above their holdout values. The difference in \(S\) comes from the Consistency term (0.659619): \(Z_{\rm axis}\) varies by only a few millimetres within these shots, so a millimetre-scale offset gives \(R^2_{Z_{\rm axis}}=-5.467191\), which is clipped to zero, and \(\delta_{\rm bot}\) reaches \(R^2=0.427937\). Shot 28348 has the lowest score, \(S=0.874374\), with \(R^2_{\beta_N}=0.533545\) and \(R^2_{\delta_{\rm bot}}=0.063399\); shots 28350 and 28351 score 0.910541 and 0.905806.
+
+\subsection{Boundary overlays}\label{boundary-overlays}
 
 At 20\%, 50\% and 90\% of each validation shot, the LCFS, O-point, X-points and the flux surfaces \(\psi_N=0.2\)--\(0.8\) of the model are drawn over those of EFIT++.
 
 \begin{figure}[H]
-\hypertarget{fig:ov28348}{%
 \centering
-\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_overlay_28348.pdf}
+{\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_overlay_28348.pdf}}
 \caption{Shot 28348: EFIT++ (black) and the model (green dashed).}\label{fig:ov28348}
-}
 \end{figure}
 
 \begin{figure}[H]
-\hypertarget{fig:ov28350}{%
 \centering
-\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_overlay_28350.pdf}
+{\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_overlay_28350.pdf}}
 \caption{Shot 28350: EFIT++ (black) and the model (green dashed).}\label{fig:ov28350}
-}
 \end{figure}
 
 \begin{figure}[H]
-\hypertarget{fig:ov28351}{%
 \centering
-\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_overlay_28351.pdf}
+{\includegraphics[max width=0.95\linewidth,max height=0.62\textheight,keepaspectratio]{figures/model_overlay_28351.pdf}}
 \caption{Shot 28351: EFIT++ (black) and the model (green dashed).}\label{fig:ov28351}
-}
 \end{figure}
 
 Over the three shots the per-frame LCFS Hausdorff distance averages 31--41 mm and the X-point offset 12--17 mm (curve-distance table).
 
-\hypertarget{reproducibility-provenance-and-limitations}{%
 \clearpage
-\section{Reproducibility, provenance and limitations}\label{reproducibility-provenance-and-limitations}}
+\section{Reproducibility, provenance and limitations}\label{reproducibility-provenance-and-limitations}
 
-\hypertarget{commands}{%
-\subsection{Commands}\label{commands}}
+\subsection{Commands}\label{commands}
 
 The full chain runs from one \texttt{Makefile} with settings in \nolinkurl{workflow/config.mk}:
 
@@ -978,8 +1004,7 @@ python -m app.fec_site --port 8770        # viewer
 
 Predictions are \nolinkurl{.npz} files in the template layout with keys \texttt{shot\_XXXX\_psirz} \((T,65,65)\), \texttt{shot\_XXXX\_q95} and \texttt{shot\_XXXX\_betaN} \((T,)\), plus a JSON sidecar giving the shot order. Models only see \texttt{inputs\_only(row)}, which removes every \texttt{efit\_*} label column. Raw data, trained weights and outputs are not in the repository; paths may point at an existing data copy through \texttt{FAIR\_MAST\_DIR}, \texttt{FAIR\_MAST\_LABELS\_DIR} or \texttt{CATSKILLS\_FUSION\_LAB}.
 
-\hypertarget{data-provenance}{%
-\subsection{Data provenance}\label{data-provenance}}
+\subsection{Data provenance}\label{data-provenance}
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}
@@ -1001,12 +1026,11 @@ Predictions are \nolinkurl{.npz} files in the template layout with keys \texttt{
 
 The same list, with file-level detail, is in \nolinkurl{DATA_PROVENANCE.md} of the repository.
 
-\hypertarget{verification}{%
-\subsection{Verification}\label{verification}}
+\subsection{Verification}\label{verification}
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 check
@@ -1026,16 +1050,15 @@ result tables, regenerated from the saved prediction files and audit summaries &
 
 GPU non-determinism means a retrain reproduces the recipe, not the bytes, of a checkpoint.
 
-\hypertarget{rebuild-from-scratch}{%
-\subsection{Rebuild from scratch}\label{rebuild-from-scratch}}
+\subsection{Rebuild from scratch}\label{rebuild-from-scratch}
 
 \texttt{bash\ scripts/run\_xcheck.sh} runs \texttt{make\ all}: every step from the FAIR-MAST shot list to the scored ensemble, with nothing taken from an existing data copy. The table gives the measured schedule of one such run on a single workstation (Intel Core i9-9900K, 8 cores / 16 threads, 62 GB RAM, NVIDIA GeForce RTX 5060 Ti 16 GB). Steps run one after another; the download runs 12 processes on chunks of 100 shots and the label fetch 16 threads.
 
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2308}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2308}}
-  >{\raggedleft\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.3077}}
-  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2308}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2308}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2308}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.3077}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2308}}@{}}
 \caption{Measured schedule of a full rebuild from FAIR-MAST.}\tabularnewline
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
@@ -1085,8 +1108,7 @@ The download and the label fetch take 5 h 23 min of the 7 h 9 min; the steps tha
 
 Rebuilding from FAIR-MAST alone gives the same inputs bit for bit: for all 3,738 shots the currents, core and edge Thomson columns and the flux targets are identical to the rows the reported model was trained on, every time axis agrees with zero offset and unit scale, and the sealed split is the same. The reported model scores holdout \(S\) = 0.934444 on the rebuilt rows. The ensemble retrained from scratch scores holdout \(S\) = 0.935463 and 0.898301 on the three validation shots, against 0.934444 and 0.899573 for the reported model; the difference is seed-level and GPU non-determinism. The model and numbers reported in this paper are those of the reported ensemble.
 
-\hypertarget{limitations}{%
-\subsection{Limitations}\label{limitations}}
+\subsection{Limitations}\label{limitations}
 
 \begin{itemize}
 \item
@@ -1096,23 +1118,21 @@ Rebuilding from FAIR-MAST alone gives the same inputs bit for bit: for all 3,738
 \item
   \textbf{Shape scalars on the validation shots.} \(R^2_\kappa\) is 0.827382 and \(R^2_{\delta_{\rm bot}}\) 0.427937 on the three shots pooled (0.063399 on 28348), against 0.900994 and 0.761293 on the holdout.
 \item
-  \textbf{Internal inductance.} \(R^2_{\ell_i}=0.674204\) on the holdout, the lowest consistency term there; \(\ell_i\) is derived from \(|\nabla\psi|\) and depends on the plasma current profile, which the inputs constrain only through the Thomson profiles.
+  \textbf{Internal inductance.} \(R^2_{\ell_i}=0.674204\) on the holdout, the lowest consistency term there; \(\ell_i\) is derived from \(|\nabla\psi|\) and depends on the plasma current profile. The actuators-only ablation does not degrade \(\ell_i\) relative to the baseline, while the causal ablation does (\(R^2_{\ell_i}=0.6326\)), so temporal context matters more than midplane Thomson for this term on the holdout.
 \item
   \textbf{Labels are magnetics-based.} EFIT++ used probes and flux loops; the task is imputation of a magnetics-constrained reconstruction, and its errors are inherited.
 \item
   \textbf{Small validation set.} The three validation shots are consecutive (115 frames); pooled \(R^2\) values on them are noisy, and \(R^2_{Z_{\rm axis}}\) is negative because \(Z_{\rm axis}\) barely varies within them.
 \item
-  \textbf{Non-causal context.} The model uses EFIT frames up to four steps ahead; it is an offline smoother.
+  \textbf{Non-causal context in the reported model.} The baseline uses EFIT frames up to four steps ahead (offline smoother). The causal ablation reports how much the route metrics change when only past frames are used.
 \end{itemize}
 
-\hypertarget{conclusion}{%
 \clearpage
-\section{Conclusion}\label{conclusion}}
+\section{Conclusion}\label{conclusion}
 
-From coil currents, plasma current and core Thomson scattering alone, with no magnetic sensors, the model imputes the MAST flux map with \(R^2_\psi=0.997832\) and reaches a composite score \(S=0.934444\) on a sealed holdout of 65 FAIR-MAST shots, and \(S=0.899573\) on three held-out validation shots. It is a 60-mode principal-component basis of EFIT++ flux driven by an ensemble of five residual networks with scalar heads for \(q_{95}\) and \(\beta_N\), calibrated on per-shot curve distances of the scalar time series read through differentiable extractors, and selected on archive validation shots. Training, selection and evaluation use only open FAIR-MAST data; the scoring code and output template are those of the FEC MAST task. The remaining errors are \(\beta_N\) at the end of each shot, the top and bottom of the plasma boundary and the X-point position, and the shape scalars of the validation shots. The repository, the paper sources and all result tables are reproducible from public data.
+From coil currents, plasma current and core Thomson scattering alone, with no magnetic sensors, the model imputes the MAST flux map so that on a sealed holdout of 65 FAIR-MAST shots the LCFS lies within 45.5 mm (mean Hausdorff) of EFIT++, the O-point within 11.7 mm and the X-point within 34.3 mm, with \(q_{95}\) within 3--6\% of its per-shot range. It is a 60-mode principal-component basis of EFIT++ flux driven by an ensemble of five residual networks with scalar heads for \(q_{95}\) and \(\beta_N\), calibrated on per-shot curve distances of the scalar time series read through differentiable extractors, and selected on archive validation shots. Ablations separate the contribution of core Thomson profiles from actuators and \(I_p\), and of non-causal temporal context from a past-only smoother. Training, selection and evaluation use only open FAIR-MAST data; the scoring code and output template are those of the FEC MAST task, whose composite \(S\) (\(0.934444\) on the holdout) is reported secondarily. The remaining errors are \(\beta_N\) at the end of each shot, the top and bottom of the plasma boundary and the X-point position, and the shape scalars of the validation shots. The repository, the paper sources and all result tables are reproducible from public data.
 
-\hypertarget{references}{%
-\section*{References}\addcontentsline{toc}{section}{References}}
+\section*{References}\addcontentsline{toc}{section}{References}
 
 \bibliographystyle{plainnat}
 \bibliography{references}

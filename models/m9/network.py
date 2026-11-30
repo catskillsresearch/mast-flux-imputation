@@ -13,10 +13,15 @@ import torch
 
 
 def augment_temporal(X: np.ndarray, shot_ids: np.ndarray, window: int, mode: str = "smoothdiff") -> np.ndarray:
-    """``(T, F) -> (T, 3F)``: raw frame, centred moving average, smoothed central difference.
+    """``(T, F) -> (T, 3F)``: raw frame, moving average, smoothed difference.
 
-    Applied per shot with clamped edges. ``smoothdiff`` differences the moving average
-    ``half = window // 2`` frames apart: d_t = (a_{t+h} - a_{t-h}) / (2h).
+    Applied per shot with clamped edges.
+
+    * ``smoothdiff`` (default): centred window-``window`` average; central difference of the
+      average ``half = window // 2`` frames apart, ``d_t = (a_{t+h} - a_{t-h}) / (2h)``.
+      Uses future frames (offline smoother).
+    * ``causal_smoothdiff``: trailing average over the past ``window`` frames (incl. current);
+      backward difference ``d_t = (a_t - a_{t-h}) / h``. Past frames only (real-time usable).
     """
     X = np.asarray(X, dtype=np.float32)
     if window <= 1:
@@ -24,6 +29,7 @@ def augment_temporal(X: np.ndarray, shot_ids: np.ndarray, window: int, mode: str
     half = int(window) // 2
     out = np.empty((X.shape[0], X.shape[1] * 3), dtype=np.float32)
     out[:, : X.shape[1]] = X
+    causal = mode == "causal_smoothdiff"
     for s in np.unique(shot_ids):
         sl = np.flatnonzero(shot_ids == s)
         if sl.size == 0:
@@ -31,16 +37,23 @@ def augment_temporal(X: np.ndarray, shot_ids: np.ndarray, window: int, mode: str
         blk = X[sl]
         T = blk.shape[0]
         idx = np.arange(T)
-        # Centred moving average with clamped edges.
         acc = np.zeros_like(blk)
-        for d in range(-half, half + 1):
-            acc += blk[np.clip(idx + d, 0, T - 1)]
-        acc /= float(2 * half + 1)
-        if mode == "smoothdiff":
+        if causal:
+            # Trailing average over [t-(window-1), t], clamped at the shot start.
+            for d in range(-(int(window) - 1), 1):
+                acc += blk[np.clip(idx + d, 0, T - 1)]
+            acc /= float(window)
             h = max(1, half)
-            dif = (acc[np.clip(idx + h, 0, T - 1)] - acc[np.clip(idx - h, 0, T - 1)]) / (2.0 * h)
+            dif = (acc - acc[np.clip(idx - h, 0, T - 1)]) / float(h)
         else:
-            dif = 0.5 * (blk[np.clip(idx + 1, 0, T - 1)] - blk[np.clip(idx - 1, 0, T - 1)])
+            for d in range(-half, half + 1):
+                acc += blk[np.clip(idx + d, 0, T - 1)]
+            acc /= float(2 * half + 1)
+            if mode == "smoothdiff":
+                h = max(1, half)
+                dif = (acc[np.clip(idx + h, 0, T - 1)] - acc[np.clip(idx - h, 0, T - 1)]) / (2.0 * h)
+            else:
+                dif = 0.5 * (blk[np.clip(idx + 1, 0, T - 1)] - blk[np.clip(idx - 1, 0, T - 1)])
         out[sl, X.shape[1] : 2 * X.shape[1]] = acc
         out[sl, 2 * X.shape[1] :] = dif
     return out

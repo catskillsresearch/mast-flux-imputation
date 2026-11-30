@@ -163,9 +163,14 @@ def soft_iou_dist(s, tin):
 class Data:
     """Everything the trainer and the evaluator need, on CPU (numpy) unless noted."""
 
-    def __init__(self, dev, need_train_features=True, log=log_default):
+    def __init__(self, dev, need_train_features=True, log=log_default,
+                 temporal_window: int = 9, temporal_mode: str = "smoothdiff",
+                 zero_thomson: bool = False):
         t0 = time.time()
         self.dev = dev
+        self.temporal_window = int(temporal_window)
+        self.temporal_mode = str(temporal_mode)
+        self.zero_thomson = bool(zero_thomson)
         d = np.load(COMMON / "data.npz")
         X, self.Z, self.ids, self.fi = d["X"], d["Z"], d["ids"], d["fi"]
         self.keys = [str(k) for k in d["keys"]]
@@ -187,7 +192,10 @@ class Data:
         self.tfrac = (pos / np.maximum(self.lens[self.ids] - 1, 1)).astype(np.float32)
         self.train_shots = np.flatnonzero(~val_shot)
         # features
-        X_aug = augment_temporal(X, self.ids, 9, "smoothdiff")
+        if self.zero_thomson:
+            X = np.array(X, copy=True)
+            X[:, 14:] = 0.0  # core + edge Thomson; actuators + I_p only
+        X_aug = augment_temporal(X, self.ids, self.temporal_window, self.temporal_mode)
         del X
         self.X_v100_raw = np.asarray(X_aug[self.v100], np.float32)
         X64 = np.asarray(X_aug[~self.val_m], np.float64)
@@ -567,12 +575,13 @@ def train(out_dir: Path, seed: int, w: dict, D: Data, max_epochs=MAX_EPOCHS, min
         state["stopped"] = state["ep"] - 1
     meta = {"feature_mean": D.mean, "feature_std": D.std, "n_raw_features": int(D.n_raw),
             "n_features": int(D.n_feat), "n_pca": int(D.K), "pca_mean": D.pca_mean,
-            "pca_components": D.pca_components, "arch": "dualctx", "temporal_window": 9,
-            "temporal_mode": "smoothdiff", "feature_clip": 10.0, "init_seed": int(seed), "weights": w,
-            "scalar_mean": D.s_mean, "scalar_std": D.s_std, "history": state["hist"], "top": state["top"],
-            "best_mse_epoch": state["best_mse_ep"], "stopped_epoch": state["stopped"],
-            "best_J": state["best_J"], "best_J_epoch": state["best_J_ep"], "rollbacks": state.get("rollbacks", []),
-            "train_seconds": round(time.perf_counter() - t0, 1)}
+            "pca_components": D.pca_components, "arch": "dualctx",
+            "temporal_window": int(D.temporal_window), "temporal_mode": str(D.temporal_mode),
+            "zero_thomson": bool(D.zero_thomson), "feature_clip": 10.0, "init_seed": int(seed),
+            "weights": w, "scalar_mean": D.s_mean, "scalar_std": D.s_std, "history": state["hist"],
+            "top": state["top"], "best_mse_epoch": state["best_mse_ep"], "stopped_epoch": state["stopped"],
+            "best_J": state["best_J"], "best_J_epoch": state["best_J_ep"],
+            "rollbacks": state.get("rollbacks", []), "train_seconds": round(time.perf_counter() - t0, 1)}
     torch.save(meta, out_dir / "meta.pt")
     return meta
 

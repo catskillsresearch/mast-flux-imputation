@@ -10,9 +10,11 @@ flux, with linear scalar heads for $q_{95}$ and $\beta_N$. Calibration combines 
 with per-shot curve distances between the predicted and EFIT++ traces of $q_{95}$, $\beta_N$,
 elongation, triangularity, plasma volume and magnetic-axis position; the shape traces are read from
 the predicted flux by differentiable extractors, and checkpoints are selected on archive validation
-shots only. Performance is reported as ground truth against prediction with the composite score
-$S$ of the FEC MAST scoring code. On a sealed holdout of 65 archive shots (3,449 frames) the model
-reaches $S=0.934444$, with $R^2_\psi=0.997832$, $R^2_{q_{95}}=0.913296$ and $R^2_{\beta_N}=0.677889$;
-on three held-out MAST validation shots downloaded from FAIR-MAST (115 frames) it reaches
-$S=0.899573$. The largest remaining errors are $\beta_N$ in the last frames of each shot, the
-plasma boundary near its top and bottom, and the shape scalars of the validation shots.
+shots only. On a sealed holdout of 65 archive shots (3,449 frames), without magnetic probes, the
+last closed flux surface lies within a mean Hausdorff distance of 45.5 mm of EFIT++, the O-point
+within 11.7 mm and the X-point within 34.3 mm, and $q_{95}$ follows EFIT++ within 3–6% of its
+per-shot range. Ablations isolate the contribution of core Thomson scattering and of non-causal
+temporal context. The FEC composite score $S$ is reported as a secondary comparison with the
+challenge metric ($S=0.934444$ on the holdout; $S=0.899573$ on three held-out validation shots).
+The largest remaining errors are $\beta_N$ in the last frames of each shot, the plasma boundary
+near its top and bottom, and the shape scalars of the validation shots.

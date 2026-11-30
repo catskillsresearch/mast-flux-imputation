@@ -15,5 +15,7 @@ $A(x)_t=[x_t\,|\,a_t\,|\,\dot a_t]\in\mathbb R^{924}$. Features are standardised
 mean and standard deviation and clipped to $\pm10$:
 $\tilde x_t=\mathrm{clip}_{\pm10}\big((A(x)_t-m)/\sigma\big)$.
 
-Since the context uses EFIT frames up to four steps ahead, the model is a smoother over the shot,
-not a causal real-time estimator.
+Since the context uses EFIT frames up to four steps ahead, the reported model is a smoother over
+the shot, not a causal real-time estimator. A causal ablation (Results) replaces the centred
+average and central difference with a trailing average and backward difference of the same window
+length, using only past and present frames.

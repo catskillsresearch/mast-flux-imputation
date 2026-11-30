@@ -256,12 +256,15 @@ class Ensemble:
     @torch.no_grad()
     def predict(self, row: dict):
         e0, nf, build_one, smr = self._feat
-        X, _ = build_one(smr(row))
-        X = np.array(X, copy=True)
-        X[:, e0:nf] = 0.0
-        ids = np.zeros(len(X), np.int32)
+        X0, _ = build_one(smr(row))
+        ids = np.zeros(len(X0), np.int32)
         psis, heads = [], []
         for m, ck in self.members:
+            X = np.array(X0, copy=True)
+            if ck.get("zero_thomson"):
+                X[:, 14:nf] = 0.0  # actuators + I_p only
+            else:
+                X[:, e0:nf] = 0.0  # edge Thomson zeroed at prediction (baseline)
             Xa = augment_temporal(X, ids, int(ck["temporal_window"]), ck["temporal_mode"])
             Xp = _clip_features(((Xa - ck["feature_mean"]) / ck["feature_std"]).astype(np.float32),
                                 float(ck["feature_clip"]))

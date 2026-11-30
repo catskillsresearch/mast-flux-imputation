@@ -12,12 +12,15 @@
   0.427937 on the three shots pooled (0.063399 on 28348), against 0.900994 and 0.761293 on the
   holdout.
 * **Internal inductance.** $R^2_{\ell_i}=0.674204$ on the holdout, the lowest consistency term
-  there; $\ell_i$ is derived from $|\nabla\psi|$ and depends on the plasma current profile, which
-  the inputs constrain only through the Thomson profiles.
+  there; $\ell_i$ is derived from $|\nabla\psi|$ and depends on the plasma current profile. The
+  actuators-only ablation does not degrade $\ell_i$ relative to the baseline, while the causal
+  ablation does ($R^2_{\ell_i}=0.6326$), so temporal context matters more than midplane Thomson
+  for this term on the holdout.
 * **Labels are magnetics-based.** EFIT++ used probes and flux loops; the task is imputation of a
   magnetics-constrained reconstruction, and its errors are inherited.
 * **Small validation set.** The three validation shots are consecutive (115 frames); pooled $R^2$
   values on them are noisy, and $R^2_{Z_{\rm axis}}$ is negative because $Z_{\rm axis}$ barely varies
   within them.
-* **Non-causal context.** The model uses EFIT frames up to four steps ahead; it is an offline
-  smoother.
+* **Non-causal context in the reported model.** The baseline uses EFIT frames up to four steps
+  ahead (offline smoother). The causal ablation reports how much the route metrics change when
+  only past frames are used.

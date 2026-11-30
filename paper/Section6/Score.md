@@ -1,4 +1,9 @@
-# Score
+# FEC composite score
+
+The FEC MAST composite $S$ and its terms are reported here for comparison with the challenge
+scoring code. They are secondary to the physical geometry and curve-distance metrics above:
+$R^2_\psi$ (55% of $S$) is dominated by the vacuum field fixed by the coil currents, and several
+consistency $R^2$ values become noisy when a scalar barely varies within a short shot.
 
 The score box of the viewer is given for each validation shot scored alone, for the three
 validation shots pooled, and for the sealed holdout (65 shots, 3,449 frames).

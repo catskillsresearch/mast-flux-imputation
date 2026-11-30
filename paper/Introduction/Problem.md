@@ -14,6 +14,7 @@ current $I_p$, and the core Thomson-scattering profiles $T_e(R), n_e(R)$ on the 
 and $\beta_N$ at each EFIT time.
 
 All data used to train, select and evaluate the model come from the open FAIR-MAST archive
-[@jackson2024fairmast]. The output template and the scoring metric are those of the FEC MAST task
-[@fec2026dataset; @fec2026starter]. The model, its calibration and the evaluation are
-in the repository `catskillsresearch/mast-flux-imputation`.
+[@jackson2024fairmast]. The output template and the FEC composite score are those of the FEC MAST
+task [@fec2026dataset; @fec2026starter]; physical geometry metrics are primary in the results.
+The model, its calibration and the evaluation are in the repository
+`catskillsresearch/mast-flux-imputation`.
